@@ -176,10 +176,10 @@ Run `citations.py` with that ID:
 Rewrite the banner line near the top of `cv/publications.tex` (currently around line 12):
 
 ```
-H-index <h> | Total citations <citations_with_commas> (OpenAlex, <Month> <Year>) | ORCID \href{https://orcid.org/0000-0002-0408-5801}{0000-0002-0408-5801}
+H-index <h> | Total citations <citations_with_commas> (\href{https://openalex.org/authors/<openalex_id>}{OpenAlex}, <Month> <Year>) | ORCID \href{https://orcid.org/0000-0002-0408-5801}{0000-0002-0408-5801}
 ```
 
-Format citations ≥ 1000 with thousands separators (e.g., `1,471`). `<Month> <Year>` is today's date from the harness, spelled out (e.g. `November 2026`); it tells readers why the numbers differ from Google Scholar, which counts more citations. Preserve the ORCID link unchanged.
+Format citations ≥ 1000 with thousands separators (e.g., `1,471`). `<Month> <Year>` is today's date from the harness, spelled out (e.g. `November 2026`); it tells readers why the numbers differ from Google Scholar, which counts more citations. `<openalex_id>` is the ID resolved above (currently `A5023528834`). Preserve the ORCID link unchanged.
 
 ## Step 10 — Show diff and confirm
 
