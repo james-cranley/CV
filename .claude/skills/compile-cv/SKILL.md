@@ -39,7 +39,7 @@ If the answer is **Yes**:
 3. Abort if the pages repo's working tree is dirty: run `git status --porcelain`; if it produces any output, report `Pages repo has uncommitted changes — aborting publish.` and stop. Do not stash, reset, or otherwise touch the user's in-flight work there.
 4. `git checkout master` (local clone may currently be on `main`; the remote default is `master`).
 5. `git pull --rebase origin master`.
-6. Copy the freshly built PDF into place: `cp /Users/jamescranley/GitHub/CV/cv.pdf cv/cv.pdf`.
+6. Copy the freshly built PDF into place: `/bin/cp -f /Users/jamescranley/GitHub/CV/cv.pdf cv/cv.pdf`. Use `/bin/cp -f`, not plain `cp`: the user's shell aliases `cp` to `cp -i`, which blocks on an overwrite prompt.
 7. If `git diff --quiet cv/cv.pdf` (exit 0, no change), report `Pages cv.pdf already up to date — nothing to push.` and stop.
 8. Otherwise commit and push, using the current month and year from the harness date (e.g. `November 2026`):
    ```bash
