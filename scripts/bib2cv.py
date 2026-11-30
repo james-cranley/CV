@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-# Converts a .bib to an .xlsx with columns: title, year, author_year, LaTeX_cv, LaTeX, plain
+# Formats BibTeX entries in CV house style.
+# As a module: build_cvpub_entry() returns a \cvpub{...} line (used by diff_pubs.py).
+# As a CLI: converts a .bib to an .xlsx with columns: title, year, author_year, LaTeX_cv, LaTeX, plain.
 # Optional: --highlight-name SURNAME_INITIALS (e.g., Cranley_J) to bold that author.
 
 import argparse

@@ -1,6 +1,8 @@
 # Curriculum vitae
 
-Academic CV, authored in LaTeX and compiled locally with XeLaTeX on macOS. The rendered `cv.pdf` in the root of this repo is the version of record.
+Academic CV, authored in LaTeX and compiled locally with XeLaTeX on macOS (A4). The rendered `cv.pdf` in the root of this repo is the version of record.
+
+Only publications are semi-automated: they're the one part of the CV that changes quickly and is available from an API (ORCID / OpenAlex). Everything else is edited by hand. The CV shows *selected* publications and links to Google Scholar for the full list.
 
 ## Prerequisites (see also [`minimal-tex`](https://github.com/james-cranley/minimal-tex))
 
@@ -40,7 +42,9 @@ One-shot build:
 latexmk -xelatex -interaction=nonstopmode cv.tex
 ```
 
-Or, from Claude Code, run `/compile-cv` — the skill at `.claude/skills/compile-cv/SKILL.md` refreshes the footer month/year stamp in `cv.tex` if it's stale and then runs the same `latexmk` command, surfacing the relevant log tail on failure.
+The footer date is the month and year of compilation, computed by the `\cvbuilddate` macro in `cv.tex`, so it never needs editing.
+
+Or, from Claude Code, run `/compile-cv` — the skill at `.claude/skills/compile-cv/SKILL.md` runs the same `latexmk` command, surfaces the relevant log tail on failure, and offers to publish the PDF to `james-cranley.github.io`.
 
 Live preview while editing — recompiles on save, opens `cv.pdf` in Preview:
 
@@ -60,7 +64,6 @@ latexmk -C
 cv.tex                    Document root
 academic-cv.cls           Class file (locally patched, see below)
 cv/                       Per-section content: education, clinical, research, ...
-publications.bib          BibTeX entries
 fonts/                    Bundled Roboto + FontAwesome TTFs
 cv.pdf                    Compiled output (committed; rebuilt by latexmk)
 scripts/                  Helpers for refreshing publications (see below)
@@ -75,8 +78,11 @@ The Selected Publications section is refreshed by diffing `cv/publications.tex` 
 
 - `orcid2bib.py` — pulls all ORCID works to a `.bib`.
 - `bib2cv.py` — formats a `.bib` entry as a `\cvpub{...}` line in house style (bolds the author surname, italicises the journal, builds the DOI link).
-- `diff_pubs.py` — parses uncommented `\cvpub{...}` entries from `cv/publications.tex`, diffs against the ORCID `.bib`, and emits four buckets: `new`, `changed` (e.g., preprint→published where the title was kept), `candidate_pairings` (preprint→published where the title was rewritten, paired by author-overlap Jaccard), and `missing_from_orcid`.
-- `citations.py` — fetches H-index and total citations from OpenAlex for a given author ID.
+- `diff_pubs.py` — parses uncommented `\cvpub{...}` entries from `cv/publications.tex`, diffs against the ORCID `.bib`, and emits five buckets: `new`, `changed` (e.g., preprint→published where the title was kept), `candidate_pairings` (preprint→published where the title was rewritten, paired by author-overlap Jaccard), `missing_from_orcid`, and `stale_status` ("Under review" / "Accepted" notes not changed or confirmed for over 3 months, dated with `git blame`).
+- `citations.py` — fetches H-index and total citations from OpenAlex for a given author ID. The banner names OpenAlex and the date because Google Scholar reports higher counts.
+- `orcid_history.py` — persists past include/skip decisions and status-note confirmations in `scripts/orcid_history.json`.
+
+`scripts/requirements.txt` is pinned; keep `bibtexparser` on 1.x.
 
 The Claude Code skill at `.claude/skills/update-publications/SKILL.md` orchestrates all of these. Invoke it from Claude Code via `/update-publications`: it sets up the venv, runs the diff, walks each bucket interactively (asking which subsection to use and which authors are co-first), applies edits in place, refreshes the banner, and shows a `git diff` before leaving.
 

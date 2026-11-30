@@ -18,6 +18,9 @@ Schema (JSON):
           {"date": "YYYY-MM-DD", "action": "skip" | "select", "subsection": str | null}
         ]
       }
+    },
+    "status_checks": {
+      "<normalised_title>": {"title": str, "status": str, "date": "YYYY-MM-DD"}
     }
   }
 """
@@ -129,6 +132,38 @@ def record_decision(
     rec["history"].append(
         {"date": date, "action": action, "subsection": subsection}
     )
+
+
+# ---------------------------------------------------------------------------
+# status checks: when the user last confirmed an "Under review" / "Accepted"
+# note on a CV entry was still accurate. Keyed by normalised title because
+# entries like "Under review at Nature" often have no DOI yet.
+# ---------------------------------------------------------------------------
+
+def _normalise_title(t: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", t or "")
+    t = "".join(c for c in nfkd if not unicodedata.combining(c)).casefold()
+    t = re.sub(r"[^a-z0-9\s]", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def get_status_check(history: dict, title: str) -> Optional[str]:
+    """Return the ISO date the status of this entry was last confirmed, or None."""
+    return history.get("status_checks", {}).get(_normalise_title(title), {}).get("date")
+
+
+def record_status_check(
+    history: dict, title: str, status: str, date: Optional[str] = None
+) -> None:
+    """Record that the user confirmed `status` is still accurate for this entry."""
+    key = _normalise_title(title)
+    if not key:
+        raise ValueError("record_status_check requires a non-empty title")
+    history.setdefault("status_checks", {})[key] = {
+        "title": title,
+        "status": status,
+        "date": date or _today(),
+    }
 
 
 # ---------------------------------------------------------------------------

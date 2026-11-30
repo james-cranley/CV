@@ -17,8 +17,8 @@
 %-------------------------------------------------------------------------------
 % CONFIGURATIONS
 %-------------------------------------------------------------------------------
-% A4 paper size by default, use 'letterpaper' for US letter
-\documentclass[11pt, letterpaper, final]{academic-cv}
+% A4 paper (UK); use 'letterpaper' for US letter
+\documentclass[11pt, a4paper, final]{academic-cv}
 
 % Configure page margins with geometry
 \geometry{left=0.75in, top=0.75in, right=0.75in, bottom=0.75in, footskip=.5cm}
@@ -48,7 +48,13 @@
 % \twitter{@twitterhandle}
 % \skype{skype-id}
 % \reddit{reddit-id}
-\extrainfo{Born 1989}
+
+
+% Month and year of compilation, e.g. "November 2026", used in the footer.
+% Uses TeX's built-in \month and \year, so it never needs hand-editing.
+\newcommand{\cvbuilddate}{%
+  \ifcase\month\or January\or February\or March\or April\or May\or June\or
+  July\or August\or September\or October\or November\or December\fi~\the\year}
 
 
 %-------------------------------------------------------------------------------
@@ -61,7 +67,7 @@
 % Print the footer with 3 arguments(<left>, <center>, <right>)
 % Leave any of these blank if they are not needed
 \makecvfooter
-  {July 2026}
+  {\cvbuilddate}
   {James Cranley ~~~·~~~ Curriculum Vitae}
   {\thepage}
 
@@ -80,7 +86,6 @@
 \input{cv/honors.tex}
 \input{cv/qualifications}
 \input{cv/presentation.tex}
-\newpage
 \input{cv/teaching.tex}
 \input{cv/responsibilities.tex}
 

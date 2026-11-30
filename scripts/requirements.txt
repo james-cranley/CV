@@ -1,7 +1,9 @@
-aiohttp
-bibtexparser
-yake
-doi2bib
-pandas
-openpyxl
-requests
+# Pinned to the versions last known to work with scripts/ (Nov 2026).
+# bibtexparser in particular must stay on 1.x: 2.x has an incompatible API.
+aiohttp==3.14.1
+bibtexparser==1.4.4
+doi2bib==0.4.0
+openpyxl==3.1.5
+pandas==3.0.3
+requests==2.34.2
+yake==0.7.3

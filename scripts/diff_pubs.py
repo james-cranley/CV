@@ -2,7 +2,7 @@
 """
 Diff uncommented \\cvpub entries in cv/publications.tex against an ORCID-derived .bib.
 
-Emits JSON to stdout with four buckets:
+Emits JSON to stdout with five buckets:
   - candidate_pairings: CV preprint-ish entry probably-now-published as an ORCID entry,
     matched by author overlap (titles too divergent for string matching).
   - changed:            same paper (DOI or title match) but metadata differs
@@ -10,13 +10,19 @@ Emits JSON to stdout with four buckets:
   - new:                ORCID entries with no match in the CV. Includes a `suggested_subsection`
                         and a pre-formatted `cvpub_latex` for insertion.
   - missing_from_orcid: CV entries with no match in ORCID.
+  - stale_status:       CV entries carrying a publication-status note ("Under review at ...",
+                        "Accepted ...", "In press", ...) that has not changed or been confirmed
+                        for longer than --stale-months. Age is taken from the later of the line's
+                        last git commit and the last confirmation recorded in --history.
 
 Matching cascade per entry: DOI -> normalised title -> author-set Jaccard (preprint-ish only).
 """
 
 import argparse
+import datetime as dt
 import json
 import re
+import subprocess
 import sys
 import unicodedata
 from pathlib import Path
@@ -63,7 +69,7 @@ def parse_publications_tex(path: str) -> List[Dict]:
     entries = []
     current_subsection: Optional[str] = None
     with open(path, "r", encoding="utf-8") as f:
-        for line in f:
+        for line_no, line in enumerate(f, start=1):
             stripped = line.lstrip()
             if stripped.startswith("%"):
                 continue
@@ -76,6 +82,7 @@ def parse_publications_tex(path: str) -> List[Dict]:
                 body = m.group(1)
                 entries.append({
                     "subsection": current_subsection,
+                    "line_no": line_no,
                     "raw": body,
                     "doi": extract_doi_from_cvpub(body),
                     "title": extract_title_from_cvpub(body),
@@ -132,6 +139,80 @@ def is_preprintish(body: str) -> bool:
         return True
     doi = extract_doi_from_cvpub(body)
     return doi.startswith("10.1101/")
+
+
+# ---------------------------------------------------------------------------
+# publication-status notes that go stale
+# ---------------------------------------------------------------------------
+
+# Free-text notes a human added about where a paper is in the publication pipeline.
+# Captures the whole sentence so it can be shown back to the user.
+STATUS_RE = re.compile(
+    r"((?:Under review|Under revision|In revision|Submitted|Accepted|In press)\b[^.]*\.?)",
+    re.I,
+)
+
+
+def extract_status(body: str) -> str:
+    m = STATUS_RE.search(body)
+    if not m:
+        return ""
+    # Strip LaTeX markup so the note reads cleanly, e.g. \textit{Nature} -> Nature
+    return re.sub(r"\\\w+\{([^}]*)\}", r"\1", m.group(1)).strip()
+
+
+def git_line_dates(path: str) -> Dict[int, dt.date]:
+    """Map line number -> date of the commit that last changed it.
+
+    Lines with uncommitted edits, or any failure to run git, are left out;
+    callers treat a missing date as "changed today".
+    """
+    abs_path = Path(path).resolve()
+    try:
+        out = subprocess.run(
+            ["git", "blame", "--line-porcelain", "--", str(abs_path)],
+            capture_output=True, text=True, check=True,
+            cwd=abs_path.parent,  # so git finds the repo whatever the caller's cwd
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    dates: Dict[int, dt.date] = {}
+    line_no = None
+    uncommitted = False
+    for row in out.splitlines():
+        # Each block starts "<sha> <orig_line> <final_line> [<count>]"
+        m = re.match(r"^([0-9a-f]{40}) \d+ (\d+)", row)
+        if m:
+            line_no = int(m.group(2))
+            uncommitted = set(m.group(1)) == {"0"}
+        elif row.startswith("committer-time ") and line_no is not None and not uncommitted:
+            dates[line_no] = dt.date.fromtimestamp(int(row.split()[1]))
+    return dates
+
+
+def find_stale_status(
+    cv_entries: List[Dict], tex_path: str, history: Optional[Dict], stale_months: int
+) -> List[Dict]:
+    today = dt.date.today()
+    line_dates = git_line_dates(tex_path)
+    stale = []
+    for cv in cv_entries:
+        status = extract_status(cv["raw"])
+        if not status:
+            continue
+        last_changed = line_dates.get(cv["line_no"], today)
+        confirmed = orcid_history.get_status_check(history, cv["title"]) if history else None
+        last_checked = max(last_changed, dt.date.fromisoformat(confirmed)) if confirmed else last_changed
+        age_days = (today - last_checked).days
+        if age_days > stale_months * 30:
+            stale.append({
+                "cv": cv,
+                "status": status,
+                "line_last_changed": last_changed.isoformat(),
+                "last_confirmed": confirmed,
+                "age_days": age_days,
+            })
+    return stale
 
 
 # ---------------------------------------------------------------------------
@@ -332,6 +413,9 @@ def to_json(d: Dict) -> Dict:
         ],
         "new": [serialisable(b) for b in d["new"]],
         "missing_from_orcid": [serialisable(c) for c in d["missing_from_orcid"]],
+        "stale_status": [
+            {**s, "cv": serialisable(s["cv"])} for s in d.get("stale_status", [])
+        ],
     }
 
 
@@ -350,6 +434,9 @@ def main():
                          "(if any). History is loaded/updated but only writes "
                          "the query record; decisions are written by the skill "
                          "after the user confirms them.")
+    ap.add_argument("--stale-months", type=int, default=3,
+                    help="Flag 'Under review' / 'Accepted' notes unchanged and unconfirmed "
+                         "for longer than this many months (default: 3)")
     args = ap.parse_args()
 
     cv = parse_publications_tex(args.tex)
@@ -363,6 +450,7 @@ def main():
 
     # Annotate `new` entries with the last decision recorded for their DOI,
     # and record this query in the history audit trail.
+    history = None
     if args.history:
         history = orcid_history.load(args.history)
         orcid_history.record_query(history, [b["doi"] for b in bib if b["doi"]])
@@ -370,6 +458,14 @@ def main():
             prior = orcid_history.get_prior_decision(history, entry["doi"])
             entry["prior_decision"] = prior  # None or {date, action, subsection}
         orcid_history.save(history, args.history)
+
+    # Flag status notes ("Under review at ...") that may be out of date.
+    # Entries already being replaced via `changed` / `candidate_pairings` are skipped.
+    being_replaced = {c["cv"]["raw"] for c in d["changed"]} | {p["cv"]["raw"] for p in d["candidate_pairings"]}
+    d["stale_status"] = [
+        s for s in find_stale_status(cv, args.tex, history, args.stale_months)
+        if s["cv"]["raw"] not in being_replaced
+    ]
 
     # Decorate changed entries with their replacement cvpub
     for c in d["changed"]:
